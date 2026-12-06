@@ -1,0 +1,16 @@
+{
+  "A": {
+    "all_terminals_wired": true,
+    "schema_valid": true,
+    "single_supply": true,
+    "solver_converged": true,
+    "topology_connected": true
+  },
+  "B": {
+    "all_terminals_wired": true,
+    "schema_valid": true,
+    "single_supply": true,
+    "solver_converged": true,
+    "topology_connected": true
+  }
+}

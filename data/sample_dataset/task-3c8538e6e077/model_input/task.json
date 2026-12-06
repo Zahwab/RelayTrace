@@ -1,0 +1,7 @@
+{
+  "image_files": [
+    "image.png"
+  ],
+  "question": "Is there a complete energized path from the 24 VDC supply through load H1 and back to 0 V?",
+  "task_id": "task-3c8538e6e077"
+}

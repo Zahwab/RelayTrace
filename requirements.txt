@@ -1,0 +1,5 @@
+-e .
+streamlit>=1.49
+Pillow>=10
+resvg>=0.2
+affine>=2.4

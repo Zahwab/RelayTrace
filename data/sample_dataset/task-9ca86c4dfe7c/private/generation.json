@@ -1,0 +1,12 @@
+{
+  "seed": 2410,
+  "task_family": "fault_localization",
+  "validation_report_A": {
+    "all_terminals_wired": true,
+    "schema_valid": true,
+    "single_supply": true,
+    "solver_converged": true,
+    "topology_connected": true
+  },
+  "validation_report_B": null
+}
