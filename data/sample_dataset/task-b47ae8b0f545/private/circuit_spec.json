@@ -1,0 +1,293 @@
+{
+  "A": {
+    "components": [
+      {
+        "id": "PS1",
+        "kind": "supply",
+        "label": "24 VDC",
+        "negative": "negative",
+        "positive": "positive",
+        "voltage": 24.0
+      },
+      {
+        "id": "F1",
+        "input": "in",
+        "intact": true,
+        "kind": "fuse",
+        "label": "F1",
+        "output": "out"
+      },
+      {
+        "id": "XT1",
+        "kind": "terminal",
+        "label": "X1+",
+        "pin": "pin"
+      },
+      {
+        "id": "XT2",
+        "kind": "terminal",
+        "label": "X1-",
+        "pin": "pin"
+      },
+      {
+        "first": "a",
+        "id": "H3",
+        "kind": "load",
+        "label": "H3",
+        "load_type": "lamp",
+        "second": "b"
+      },
+      {
+        "first": "a",
+        "id": "K1",
+        "kind": "relay_coil",
+        "label": "K1",
+        "relay_id": "K1",
+        "second": "b"
+      },
+      {
+        "first": "a",
+        "id": "K1C1",
+        "kind": "no_contact",
+        "label": "K1-1",
+        "relay_id": "K1",
+        "second": "b"
+      },
+      {
+        "first": "a",
+        "id": "H1",
+        "kind": "load",
+        "label": "H1",
+        "load_type": "motor",
+        "second": "b"
+      },
+      {
+        "first": "a",
+        "id": "K1C2",
+        "kind": "no_contact",
+        "label": "K1-2",
+        "relay_id": "K1",
+        "second": "b"
+      },
+      {
+        "first": "a",
+        "id": "H2",
+        "kind": "load",
+        "label": "H2",
+        "load_type": "buzzer",
+        "second": "b"
+      }
+    ],
+    "id": "scenario-2410",
+    "wires": [
+      {
+        "first": "PS1.positive",
+        "second": "F1.in"
+      },
+      {
+        "first": "F1.out",
+        "second": "XT1.pin"
+      },
+      {
+        "first": "PS1.negative",
+        "second": "XT2.pin"
+      },
+      {
+        "first": "XT1.pin",
+        "second": "H3.a"
+      },
+      {
+        "first": "H3.b",
+        "second": "XT2.pin"
+      },
+      {
+        "first": "XT1.pin",
+        "second": "K1.a"
+      },
+      {
+        "first": "K1.b",
+        "second": "XT2.pin"
+      },
+      {
+        "first": "XT1.pin",
+        "second": "K1C1.a"
+      },
+      {
+        "first": "K1C1.b",
+        "second": "H1.a"
+      },
+      {
+        "first": "H1.b",
+        "second": "XT2.pin"
+      },
+      {
+        "first": "XT1.pin",
+        "second": "K1C2.a"
+      },
+      {
+        "first": "K1C2.b",
+        "second": "H2.a"
+      },
+      {
+        "first": "H2.b",
+        "second": "XT2.pin"
+      }
+    ]
+  },
+  "branches_A": [
+    [
+      "H3"
+    ],
+    [
+      "K1"
+    ],
+    [
+      "K1C1",
+      "H1"
+    ],
+    [
+      "K1C2",
+      "H2"
+    ]
+  ],
+  "solution_A": {
+    "active_paths": [
+      [
+        "F1",
+        "H3"
+      ],
+      [
+        "F1",
+        "K1"
+      ],
+      [
+        "F1",
+        "K1C1",
+        "H1"
+      ],
+      [
+        "F1",
+        "K1C2",
+        "H2"
+      ]
+    ],
+    "energized_components": [
+      "F1",
+      "H1",
+      "H2",
+      "H3",
+      "K1",
+      "K1C1",
+      "K1C2"
+    ],
+    "energized_loads": [
+      "H1",
+      "H2",
+      "H3"
+    ],
+    "fault_effects": [
+      {
+        "component_id": "PS1",
+        "disabled_loads": [
+          "H1",
+          "H2",
+          "H3"
+        ],
+        "disabled_relays": [
+          "K1"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "F1",
+        "disabled_loads": [
+          "H1",
+          "H2",
+          "H3"
+        ],
+        "disabled_relays": [
+          "K1"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "XT1",
+        "disabled_loads": [
+          "H1",
+          "H2",
+          "H3"
+        ],
+        "disabled_relays": [
+          "K1"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "XT2",
+        "disabled_loads": [
+          "H1",
+          "H2",
+          "H3"
+        ],
+        "disabled_relays": [
+          "K1"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "H3",
+        "disabled_loads": [
+          "H3"
+        ],
+        "disabled_relays": [],
+        "fault": "open"
+      },
+      {
+        "component_id": "K1",
+        "disabled_loads": [
+          "H1",
+          "H2"
+        ],
+        "disabled_relays": [
+          "K1"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "K1C1",
+        "disabled_loads": [
+          "H1"
+        ],
+        "disabled_relays": [],
+        "fault": "open"
+      },
+      {
+        "component_id": "H1",
+        "disabled_loads": [
+          "H1"
+        ],
+        "disabled_relays": [],
+        "fault": "open"
+      },
+      {
+        "component_id": "K1C2",
+        "disabled_loads": [
+          "H2"
+        ],
+        "disabled_relays": [],
+        "fault": "open"
+      },
+      {
+        "component_id": "H2",
+        "disabled_loads": [
+          "H2"
+        ],
+        "disabled_relays": [],
+        "fault": "open"
+      }
+    ],
+    "relay_states": {
+      "K1": true
+    }
+  }
+}

@@ -25,6 +25,7 @@ class FaultEffect:
     component_id: str
     fault: str
     disabled_loads: tuple[str, ...]
+    disabled_relays: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -46,6 +47,7 @@ class CircuitSolution:
                     "component_id": effect.component_id,
                     "fault": effect.fault,
                     "disabled_loads": list(effect.disabled_loads),
+                    "disabled_relays": list(effect.disabled_relays),
                 }
                 for effect in self.fault_effects
             ],
@@ -57,6 +59,7 @@ class _Edge:
     first: str
     second: str
     component_id: str | None
+    is_passive: bool  # True for wires, fuses, switches, contacts (zero-impedance continuity)
 
 
 def _terminal(component: Component, name: str) -> str:
@@ -75,8 +78,15 @@ def _conducting(component: Component, relay_states: dict[str, bool]) -> bool:
     return True
 
 
+def _is_passive_conductor(component: Component) -> bool:
+    return isinstance(
+        component,
+        (Fuse, Switch, NormallyOpenContact, NormallyClosedContact),
+    )
+
+
 def _build_edges(circuit: Circuit, relay_states: dict[str, bool]) -> list[_Edge]:
-    edges = [_Edge(wire.first, wire.second, None) for wire in circuit.wires]
+    edges = [_Edge(wire.first, wire.second, None, True) for wire in circuit.wires]
     for component in circuit.components:
         if (
             len(component.terminals) == 2
@@ -88,97 +98,187 @@ def _build_edges(circuit: Circuit, relay_states: dict[str, bool]) -> list[_Edge]
                     _terminal(component, component.terminals[0]),
                     _terminal(component, component.terminals[1]),
                     component.id,
+                    _is_passive_conductor(component),
                 )
             )
     return edges
 
 
-def _find_path(
-    edges: Iterable[_Edge],
-    start: str,
-    target: str,
-    excluded_component: str | None = None,
-) -> list[_Edge] | None:
-    adjacency: dict[str, list[tuple[str, _Edge]]] = {}
+def _zero_impedance_components(edges: Iterable[_Edge]) -> dict[str, int]:
+    """Group terminals connected exclusively by wires and conducting passive devices."""
+    adj: dict[str, list[str]] = {}
     for edge in edges:
-        if excluded_component is not None and edge.component_id == excluded_component:
+        if not edge.is_passive:
             continue
-        adjacency.setdefault(edge.first, []).append((edge.second, edge))
-        adjacency.setdefault(edge.second, []).append((edge.first, edge))
-    for neighbors in adjacency.values():
-        neighbors.sort(key=lambda item: (item[0], item[1].component_id or ""))
+        adj.setdefault(edge.first, []).append(edge.second)
+        adj.setdefault(edge.second, []).append(edge.first)
 
-    queue = deque([start])
-    previous: dict[str, tuple[str, _Edge] | None] = {start: None}
+    group_of: dict[str, int] = {}
+    group_id = 0
+    for start in sorted(adj):
+        if start in group_of:
+            continue
+        queue = deque([start])
+        group_of[start] = group_id
+        while queue:
+            node = queue.popleft()
+            for nxt in adj.get(node, ()):
+                if nxt not in group_of:
+                    group_of[nxt] = group_id
+                    queue.append(nxt)
+        group_id += 1
+    return group_of
+
+
+def _filter_bypassed_and_check_short(
+    circuit: Circuit,
+    edges: list[_Edge],
+    positive: str,
+    negative: str,
+) -> list[_Edge]:
+    """Reject dead shorts across the supply and remove zero-impedance-bypassed loads/coils."""
+    groups = _zero_impedance_components(edges)
+    pos_group = groups.get(positive)
+    neg_group = groups.get(negative)
+    if pos_group is not None and pos_group == neg_group:
+        raise ValueError("Circuit contains a short-circuit path with no load or relay coil")
+
+    bypassed_ids: set[str] = set()
+    for component in circuit.components:
+        if isinstance(component, (Load, RelayCoil)):
+            first = _terminal(component, component.terminals[0])
+            second = _terminal(component, component.terminals[1])
+            g1 = groups.get(first)
+            g2 = groups.get(second)
+            if g1 is not None and g1 == g2:
+                bypassed_ids.add(component.id)
+
+    if not bypassed_ids:
+        return edges
+    return [edge for edge in edges if edge.component_id not in bypassed_ids]
+
+
+def _s_t_biconnected_edges(
+    edges: list[_Edge],
+    positive: str,
+    negative: str,
+) -> list[int]:
+    """Return indices of edges lying on at least one simple positive-to-negative path.
+
+    An edge e belongs to a simple s-t path iff e shares a vertex-biconnected
+    component (block) with a virtual edge connecting s and t in G + (s, t).
+    """
+    adj: dict[str, list[tuple[str, int]]] = {}
+    for idx, edge in enumerate(edges):
+        adj.setdefault(edge.first, []).append((edge.second, idx))
+        adj.setdefault(edge.second, []).append((edge.first, idx))
+
+    # Reachability guard before adding the virtual edge.
+    visited = {positive}
+    queue = deque([positive])
     while queue:
         node = queue.popleft()
-        if node == target:
+        if node == negative:
             break
-        for neighbor, edge in adjacency.get(node, ()):
-            if neighbor not in previous:
-                previous[neighbor] = (node, edge)
-                queue.append(neighbor)
-    if target not in previous:
-        return None
+        for nxt, _ in adj.get(node, ()):
+            if nxt not in visited:
+                visited.add(nxt)
+                queue.append(nxt)
+    if negative not in visited:
+        return []
 
-    path: list[_Edge] = []
-    node = target
-    while previous[node] is not None:
-        parent, edge = previous[node]  # type: ignore[misc]
-        path.append(edge)
-        node = parent
-    path.reverse()
-    return path
+    virtual_idx = len(edges)
+    adj.setdefault(positive, []).append((negative, virtual_idx))
+    adj.setdefault(negative, []).append((positive, virtual_idx))
+
+    disc: dict[str, int] = {}
+    low: dict[str, int] = {}
+    edge_stack: list[int] = []
+    target_block: list[int] = []
+    timer = 0
+
+    def dfs(u: str, parent_edge_idx: int | None) -> None:
+        nonlocal timer, target_block
+        timer += 1
+        disc[u] = low[u] = timer
+        for v, edge_idx in adj.get(u, ()):
+            if edge_idx == parent_edge_idx:
+                continue
+            if v not in disc:
+                edge_stack.append(edge_idx)
+                dfs(v, edge_idx)
+                low[u] = min(low[u], low[v])
+                if low[v] >= disc[u]:
+                    block: list[int] = []
+                    while True:
+                        popped = edge_stack.pop()
+                        block.append(popped)
+                        if popped == edge_idx:
+                            break
+                    if virtual_idx in block:
+                        target_block = [i for i in block if i != virtual_idx]
+            elif disc[v] < disc[u]:
+                edge_stack.append(edge_idx)
+                low[u] = min(low[u], disc[v])
+
+    dfs(positive, None)
+    return target_block
 
 
 def _active_component_ids(edges: list[_Edge], positive: str, negative: str) -> set[str]:
-    if _find_path(edges, positive, negative) is None:
-        return set()
-    active: set[str] = set()
-    for edge in edges:
-        component_id = edge.component_id
-        if component_id is None:
-            continue
-        # An edge belongs to an active source-return route if either orientation
-        # can be completed without reusing that edge.
-        if (
-            _find_path(edges, positive, edge.first, component_id) is not None
-            and _find_path(edges, edge.second, negative, component_id) is not None
-        ) or (
-            _find_path(edges, positive, edge.second, component_id) is not None
-            and _find_path(edges, edge.first, negative, component_id) is not None
-        ):
-            active.add(component_id)
-    return active
+    block_indices = _s_t_biconnected_edges(edges, positive, negative)
+    return {
+        edges[idx].component_id
+        for idx in block_indices
+        if edges[idx].component_id is not None
+    }
 
 
 def _active_paths(
     edges: list[_Edge],
     positive: str,
     negative: str,
-    components: list[Component],
-    active: set[str],
+    *,
+    max_paths: int = 128,
 ) -> list[tuple[str, ...]]:
+    """Enumerate simple component paths from positive to negative in the active block."""
+    block_indices = _s_t_biconnected_edges(edges, positive, negative)
+    if not block_indices:
+        return []
+
+    adj: dict[str, list[tuple[str, str | None]]] = {}
+    for idx in block_indices:
+        edge = edges[idx]
+        adj.setdefault(edge.first, []).append((edge.second, edge.component_id))
+        adj.setdefault(edge.second, []).append((edge.first, edge.component_id))
+    for neighbors in adj.values():
+        neighbors.sort(key=lambda item: (item[0], item[1] or ""))
+
     paths: set[tuple[str, ...]] = set()
-    for component in components:
-        if component.id not in active or not isinstance(component, (Load, RelayCoil)):
-            continue
-        first = _terminal(component, component.terminals[0])
-        second = _terminal(component, component.terminals[1])
-        before = _find_path(edges, positive, first, component.id)
-        after = _find_path(edges, second, negative, component.id)
-        if before is None or after is None:
-            before = _find_path(edges, positive, second, component.id)
-            after = _find_path(edges, first, negative, component.id)
-        if before is None or after is None:
-            continue
-        path_component_ids = tuple(
-            item.component_id
-            for item in [*before, _Edge(first, second, component.id), *after]
-            if item.component_id is not None
-        )
-        if path_component_ids:
-            paths.add(path_component_ids)
+    visited_nodes: set[str] = {positive}
+    comp_stack: list[str] = []
+
+    def dfs(node: str) -> None:
+        if len(paths) >= max_paths:
+            return
+        if node == negative:
+            if comp_stack:
+                paths.add(tuple(comp_stack))
+            return
+        for nxt, comp_id in adj.get(node, ()):
+            if nxt in visited_nodes:
+                continue
+            visited_nodes.add(nxt)
+            if comp_id is not None:
+                comp_stack.append(comp_id)
+            dfs(nxt)
+            if comp_id is not None:
+                comp_stack.pop()
+            visited_nodes.remove(nxt)
+            if len(paths) >= max_paths:
+                return
+
+    dfs(positive)
     return sorted(paths)
 
 
@@ -193,8 +293,12 @@ def _solve_base(
     }
     if failed_component == circuit.supply.id:
         return set(), relays, []
+
+    positive = _terminal(circuit.supply, circuit.supply.positive)
+    negative = _terminal(circuit.supply, circuit.supply.negative)
     previous_states: tuple[tuple[str, bool], ...] | None = None
     seen: set[tuple[tuple[str, bool], ...]] = set()
+
     for _ in range(len(relays) + 2):
         edges = _build_edges(circuit, relays)
         if failed_component is not None:
@@ -211,11 +315,8 @@ def _solve_base(
                     for edge in edges
                     if edge.first != terminal and edge.second != terminal
                 ]
-        active = _active_component_ids(
-            edges,
-            _terminal(circuit.supply, circuit.supply.positive),
-            _terminal(circuit.supply, circuit.supply.negative),
-        )
+        edges = _filter_bypassed_and_check_short(circuit, edges, positive, negative)
+        active = _active_component_ids(edges, positive, negative)
         new_states = {
             component.relay_id: component.id in active
             for component in circuit.components
@@ -223,19 +324,14 @@ def _solve_base(
         }
         state_key = tuple(sorted(new_states.items()))
         if state_key == previous_states:
-            paths = _active_paths(
-                edges,
-                _terminal(circuit.supply, circuit.supply.positive),
-                _terminal(circuit.supply, circuit.supply.negative),
-                list(circuit.components),
-                active,
-            )
+            paths = _active_paths(edges, positive, negative)
             return active, relays, paths
         if state_key in seen:
             raise ValueError("Relay logic oscillates; circuit state is ambiguous")
         seen.add(state_key)
         previous_states = state_key
         relays = new_states
+
     raise ValueError("Relay logic did not converge; circuit state is ambiguous")
 
 
@@ -250,16 +346,27 @@ def solve_circuit(circuit: Circuit) -> CircuitSolution:
             if isinstance(components[component_id], Load)
         )
     )
+    active_relays = {
+        relay_id
+        for relay_id, energized in relay_states.items()
+        if energized
+    }
     faults: list[FaultEffect] = []
     for component in circuit.components:
-        fault_active, _, _ = _solve_base(circuit, failed_component=component.id)
+        fault_active, fault_relays, _ = _solve_base(circuit, failed_component=component.id)
         fault_loads = {
             component_id
             for component_id in fault_active
             if isinstance(components[component_id], Load)
         }
-        disabled = tuple(sorted(set(loads) - fault_loads))
-        faults.append(FaultEffect(component.id, "open", disabled))
+        fault_active_relays = {
+            relay_id
+            for relay_id, energized in fault_relays.items()
+            if energized
+        }
+        disabled_loads = tuple(sorted(set(loads) - fault_loads))
+        disabled_relays = tuple(sorted(active_relays - fault_active_relays))
+        faults.append(FaultEffect(component.id, "open", disabled_loads, disabled_relays))
 
     return CircuitSolution(
         energized_components=tuple(sorted(active)),
@@ -269,3 +376,30 @@ def solve_circuit(circuit: Circuit) -> CircuitSolution:
         fault_effects=tuple(faults),
     )
 
+
+def validate_circuit(circuit: Circuit) -> dict[str, bool]:
+    """Run real structural and solver convergence checks for validation reports."""
+    supplies = [c for c in circuit.components if isinstance(c, Supply)]
+    terminals = {
+        f"{c.id}.{t}"
+        for c in circuit.components
+        for t in c.terminals
+    }
+    wired = {w.first for w in circuit.wires} | {w.second for w in circuit.wires}
+
+    report: dict[str, bool] = {
+        "schema_valid": True,
+        "single_supply": len(supplies) == 1,
+        "all_terminals_wired": terminals.issubset(wired),
+        "topology_connected": True,
+        "no_short_circuit": True,
+        "solver_converged": False,
+    }
+    try:
+        solve_circuit(circuit)
+        report["solver_converged"] = True
+    except ValueError as err:
+        if "short-circuit" in str(err):
+            report["no_short_circuit"] = False
+        report["solver_converged"] = False
+    return report

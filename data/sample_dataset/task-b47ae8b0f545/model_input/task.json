@@ -1,0 +1,7 @@
+{
+  "image_files": [
+    "image.png"
+  ],
+  "question": "All switches shown closed are actuated and all fuses appear intact. Indicator lamp H3 operates normally, while loads H1 and H2 both fail to operate. Which single component has an internal open-circuit fault?",
+  "task_id": "task-b47ae8b0f545"
+}

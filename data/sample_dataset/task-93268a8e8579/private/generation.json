@@ -1,0 +1,18 @@
+{
+  "archetype": "two_relay_cascade",
+  "counterfactual_edit": null,
+  "layout": "ladder",
+  "scan_artifacts": false,
+  "seed": 2409,
+  "symbol_style": "iec",
+  "task_family": "circuit_state",
+  "validation_report_A": {
+    "all_terminals_wired": true,
+    "no_short_circuit": true,
+    "schema_valid": true,
+    "single_supply": true,
+    "solver_converged": true,
+    "topology_connected": true
+  },
+  "validation_report_B": null
+}

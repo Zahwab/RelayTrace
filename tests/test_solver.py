@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from relaytrace.schema import Circuit
-from relaytrace.solver import solve_circuit
+from relaytrace.solver import solve_circuit, validate_circuit
 
 
 def basic_circuit(*, closed: bool = True) -> Circuit:
@@ -202,6 +202,167 @@ def test_supply_wire_short_is_rejected():
                     {"first": "supply.positive", "second": "supply.negative"},
                     {"first": "supply.positive", "second": "lamp.a"},
                     {"first": "supply.negative", "second": "lamp.b"},
+                ],
+            }
+        )
+
+
+def test_dangling_loop_attached_at_single_node_is_not_energized():
+    """Components in a dead-end cycle attached at one node have 0V across them."""
+    circuit = Circuit.model_validate(
+        {
+            "id": "dangling_loop",
+            "components": [
+                {"id": "supply", "kind": "supply"},
+                {"id": "S1", "kind": "switch", "closed": True},
+                {"id": "N1", "kind": "terminal"},
+                {"id": "H1", "kind": "load"},
+                {"id": "S2", "kind": "switch", "closed": True},
+                {"id": "H2", "kind": "load"},
+            ],
+            "wires": [
+                {"first": "supply.positive", "second": "S1.a"},
+                {"first": "S1.b", "second": "N1.pin"},
+                {"first": "N1.pin", "second": "H1.a"},
+                {"first": "H1.b", "second": "supply.negative"},
+                # Dangling loop attached only to N1.pin
+                {"first": "N1.pin", "second": "S2.a"},
+                {"first": "S2.b", "second": "H2.a"},
+                {"first": "H2.b", "second": "N1.pin"},
+            ],
+        }
+    )
+    solution = solve_circuit(circuit)
+    assert solution.energized_loads == ("H1",)
+    assert solution.energized_components == ("H1", "S1")
+    assert solution.active_paths == (("S1", "H1"),)
+
+
+def test_parallel_switches_enumerate_all_simple_active_paths():
+    circuit = Circuit.model_validate(
+        {
+            "id": "parallel_switches",
+            "components": [
+                {"id": "supply", "kind": "supply"},
+                {"id": "F1", "kind": "fuse"},
+                {"id": "S1", "kind": "switch", "closed": True},
+                {"id": "S2", "kind": "switch", "closed": True},
+                {"id": "H1", "kind": "load"},
+            ],
+            "wires": [
+                {"first": "supply.positive", "second": "F1.in"},
+                {"first": "F1.out", "second": "S1.a"},
+                {"first": "F1.out", "second": "S2.a"},
+                {"first": "S1.b", "second": "H1.a"},
+                {"first": "S2.b", "second": "H1.a"},
+                {"first": "H1.b", "second": "supply.negative"},
+            ],
+        }
+    )
+    solution = solve_circuit(circuit)
+    assert solution.energized_loads == ("H1",)
+    assert solution.active_paths == (("F1", "S1", "H1"), ("F1", "S2", "H1"))
+
+
+def test_two_stage_relay_cascade_converges_and_propagates_faults():
+    circuit = Circuit.model_validate(
+        {
+            "id": "cascade",
+            "components": [
+                {"id": "supply", "kind": "supply"},
+                {"id": "S1", "kind": "switch", "closed": True},
+                {"id": "K1", "kind": "relay_coil", "relay_id": "K1"},
+                {"id": "K1C", "kind": "no_contact", "relay_id": "K1"},
+                {"id": "K2", "kind": "relay_coil", "relay_id": "K2"},
+                {"id": "K2C", "kind": "no_contact", "relay_id": "K2"},
+                {"id": "H1", "kind": "load"},
+            ],
+            "wires": [
+                {"first": "supply.positive", "second": "S1.a"},
+                {"first": "S1.b", "second": "K1.a"},
+                {"first": "K1.b", "second": "supply.negative"},
+                {"first": "supply.positive", "second": "K1C.a"},
+                {"first": "K1C.b", "second": "K2.a"},
+                {"first": "K2.b", "second": "supply.negative"},
+                {"first": "supply.positive", "second": "K2C.a"},
+                {"first": "K2C.b", "second": "H1.a"},
+                {"first": "H1.b", "second": "supply.negative"},
+            ],
+        }
+    )
+    solution = solve_circuit(circuit)
+    assert dict(solution.relay_states) == {"K1": True, "K2": True}
+    assert solution.energized_loads == ("H1",)
+    effects = {e.component_id: e for e in solution.fault_effects}
+    assert effects["S1"].disabled_loads == ("H1",)
+    assert effects["S1"].disabled_relays == ("K1", "K2")
+    assert effects["K2C"].disabled_loads == ("H1",)
+    assert effects["K2C"].disabled_relays == ()
+
+
+def test_zero_load_short_circuit_is_rejected_by_solver_and_validator():
+    circuit = Circuit.model_validate(
+        {
+            "id": "dead_short",
+            "components": [
+                {"id": "supply", "kind": "supply"},
+                {"id": "F1", "kind": "fuse"},
+                {"id": "S1", "kind": "switch", "closed": True},
+                {"id": "H1", "kind": "load"},
+            ],
+            "wires": [
+                {"first": "supply.positive", "second": "F1.in"},
+                {"first": "F1.out", "second": "S1.a"},
+                {"first": "S1.b", "second": "supply.negative"},
+                {"first": "F1.out", "second": "H1.a"},
+                {"first": "H1.b", "second": "supply.negative"},
+            ],
+        }
+    )
+    with pytest.raises(ValueError, match="short-circuit"):
+        solve_circuit(circuit)
+    report = validate_circuit(circuit)
+    assert report["no_short_circuit"] is False
+    assert report["solver_converged"] is False
+
+
+def test_bypassed_load_is_not_energized():
+    circuit = Circuit.model_validate(
+        {
+            "id": "bypass",
+            "components": [
+                {"id": "supply", "kind": "supply"},
+                {"id": "H2", "kind": "load"},
+                {"id": "H1", "kind": "load"},
+                {"id": "S_bypass", "kind": "switch", "closed": True},
+            ],
+            "wires": [
+                {"first": "supply.positive", "second": "H2.a"},
+                {"first": "H2.b", "second": "H1.a"},
+                {"first": "H2.b", "second": "S_bypass.a"},
+                {"first": "H1.b", "second": "S_bypass.b"},
+                {"first": "H1.b", "second": "supply.negative"},
+            ],
+        }
+    )
+    solution = solve_circuit(circuit)
+    assert solution.energized_loads == ("H2",)
+    assert "H1" not in solution.energized_components
+
+
+def test_load_wire_short_is_rejected_by_schema():
+    with pytest.raises(ValidationError, match="shorted"):
+        Circuit.model_validate(
+            {
+                "id": "load_short",
+                "components": [
+                    {"id": "supply", "kind": "supply"},
+                    {"id": "H1", "kind": "load"},
+                ],
+                "wires": [
+                    {"first": "supply.positive", "second": "H1.a"},
+                    {"first": "H1.a", "second": "H1.b"},
+                    {"first": "H1.b", "second": "supply.negative"},
                 ],
             }
         )

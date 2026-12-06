@@ -1,0 +1,240 @@
+{
+  "A": {
+    "components": [
+      {
+        "id": "PS1",
+        "kind": "supply",
+        "label": "24 VDC",
+        "negative": "negative",
+        "positive": "positive",
+        "voltage": 24.0
+      },
+      {
+        "id": "F1",
+        "input": "in",
+        "intact": true,
+        "kind": "fuse",
+        "label": "F1",
+        "output": "out"
+      },
+      {
+        "id": "XT1",
+        "kind": "terminal",
+        "label": "X1+",
+        "pin": "pin"
+      },
+      {
+        "id": "XT2",
+        "kind": "terminal",
+        "label": "X1-",
+        "pin": "pin"
+      },
+      {
+        "closed": false,
+        "first": "a",
+        "id": "S1",
+        "kind": "switch",
+        "label": "S1",
+        "second": "b"
+      },
+      {
+        "first": "a",
+        "id": "K1",
+        "kind": "relay_coil",
+        "label": "K1",
+        "relay_id": "K1",
+        "second": "b"
+      },
+      {
+        "first": "a",
+        "id": "K1C",
+        "kind": "nc_contact",
+        "label": "K1",
+        "relay_id": "K1",
+        "second": "b"
+      },
+      {
+        "first": "a",
+        "id": "K2",
+        "kind": "relay_coil",
+        "label": "K2",
+        "relay_id": "K2",
+        "second": "b"
+      },
+      {
+        "first": "a",
+        "id": "K2C",
+        "kind": "nc_contact",
+        "label": "K2",
+        "relay_id": "K2",
+        "second": "b"
+      },
+      {
+        "first": "a",
+        "id": "H1",
+        "kind": "load",
+        "label": "H1",
+        "load_type": "motor",
+        "second": "b"
+      }
+    ],
+    "id": "scenario-2407",
+    "wires": [
+      {
+        "first": "PS1.positive",
+        "second": "F1.in"
+      },
+      {
+        "first": "F1.out",
+        "second": "XT1.pin"
+      },
+      {
+        "first": "PS1.negative",
+        "second": "XT2.pin"
+      },
+      {
+        "first": "XT1.pin",
+        "second": "S1.a"
+      },
+      {
+        "first": "S1.b",
+        "second": "K1.a"
+      },
+      {
+        "first": "K1.b",
+        "second": "XT2.pin"
+      },
+      {
+        "first": "XT1.pin",
+        "second": "K1C.a"
+      },
+      {
+        "first": "K1C.b",
+        "second": "K2.a"
+      },
+      {
+        "first": "K2.b",
+        "second": "XT2.pin"
+      },
+      {
+        "first": "XT1.pin",
+        "second": "K2C.a"
+      },
+      {
+        "first": "K2C.b",
+        "second": "H1.a"
+      },
+      {
+        "first": "H1.b",
+        "second": "XT2.pin"
+      }
+    ]
+  },
+  "branches_A": [
+    [
+      "S1",
+      "K1"
+    ],
+    [
+      "K1C",
+      "K2"
+    ],
+    [
+      "K2C",
+      "H1"
+    ]
+  ],
+  "solution_A": {
+    "active_paths": [
+      [
+        "F1",
+        "K1C",
+        "K2"
+      ]
+    ],
+    "energized_components": [
+      "F1",
+      "K1C",
+      "K2"
+    ],
+    "energized_loads": [],
+    "fault_effects": [
+      {
+        "component_id": "PS1",
+        "disabled_loads": [],
+        "disabled_relays": [
+          "K2"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "F1",
+        "disabled_loads": [],
+        "disabled_relays": [
+          "K2"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "XT1",
+        "disabled_loads": [],
+        "disabled_relays": [
+          "K2"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "XT2",
+        "disabled_loads": [],
+        "disabled_relays": [
+          "K2"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "S1",
+        "disabled_loads": [],
+        "disabled_relays": [],
+        "fault": "open"
+      },
+      {
+        "component_id": "K1",
+        "disabled_loads": [],
+        "disabled_relays": [],
+        "fault": "open"
+      },
+      {
+        "component_id": "K1C",
+        "disabled_loads": [],
+        "disabled_relays": [
+          "K2"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "K2",
+        "disabled_loads": [],
+        "disabled_relays": [
+          "K2"
+        ],
+        "fault": "open"
+      },
+      {
+        "component_id": "K2C",
+        "disabled_loads": [],
+        "disabled_relays": [],
+        "fault": "open"
+      },
+      {
+        "component_id": "H1",
+        "disabled_loads": [],
+        "disabled_relays": [],
+        "fault": "open"
+      }
+    ],
+    "relay_states": {
+      "K1": false,
+      "K2": true
+    }
+  }
+}

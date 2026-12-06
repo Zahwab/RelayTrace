@@ -173,6 +173,22 @@ class Circuit(StrictModel):
         if negative in wire_reachable:
             raise ValueError("Supply terminals are shorted by wire connections")
 
+        for component in self.components:
+            if isinstance(component, (Load, RelayCoil)):
+                first_t = f"{component.id}.{component.terminals[0]}"
+                second_t = f"{component.id}.{component.terminals[1]}"
+                seen_wire = {first_t}
+                queue = [first_t]
+                while queue:
+                    node = queue.pop()
+                    for nxt in wire_adjacency[node] - seen_wire:
+                        seen_wire.add(nxt)
+                        queue.append(nxt)
+                if second_t in seen_wire:
+                    raise ValueError(
+                        f"Component {component.id} terminals are shorted by wire connections"
+                    )
+
         unconnected = sorted(terminals - connected)
         if unconnected:
             raise ValueError(f"Every terminal must be wired; unconnected: {', '.join(unconnected)}")

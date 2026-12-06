@@ -1,0 +1,25 @@
+{
+  "archetype": "crossed_tap",
+  "counterfactual_edit": "crossing_vs_junction",
+  "layout": "ladder",
+  "scan_artifacts": false,
+  "seed": 2411,
+  "symbol_style": "iec",
+  "task_family": "counterfactual",
+  "validation_report_A": {
+    "all_terminals_wired": true,
+    "no_short_circuit": true,
+    "schema_valid": true,
+    "single_supply": true,
+    "solver_converged": true,
+    "topology_connected": true
+  },
+  "validation_report_B": {
+    "all_terminals_wired": true,
+    "no_short_circuit": true,
+    "schema_valid": true,
+    "single_supply": true,
+    "solver_converged": true,
+    "topology_connected": true
+  }
+}

@@ -17,7 +17,9 @@ Copy `.env.example` to `.env` only when connecting an official hackathon-provide
 ## One-command demo
 
 ```powershell
-python -m relaytrace demo --output data/demo --seed 2407 --count 10
+python -m relaytrace demo --output data/demo --seed 2407 --count 10 --layout ladder --symbol-style iec
+python -m relaytrace verify data/demo
+python -m relaytrace evaluate data/demo --adapter mock
 ```
 
 Each package has `model_input/` (PNG image(s) and question only) and `private/` (answer, circuit specification, generation seed, solver reference, and validation reports). Package IDs and filenames are opaque and carry no answer labels. The command generates tasks only; it does not fabricate model benchmark results.
